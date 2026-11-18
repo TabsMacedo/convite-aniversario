@@ -87,7 +87,7 @@ const fixedLinks = [
   ['family-elvis-silva-pietra', 'Elvis Silva', 'child'],
 ];
 
-export function expandCompanions(responses, overrides = []) {
+export function expandCompanions(responses, overrides = [], organizerLinks = []) {
   const overrideMap = new Map(overrides.map((row) => [row.response_id, row]));
   const known = new Map();
   const linked = new Map();
@@ -100,6 +100,13 @@ export function expandCompanions(responses, overrides = []) {
       known.set(parent.id, [...(known.get(parent.id) || []), { ...child, kind }]);
       linked.set(child.id, parent);
     }
+  }
+  for (const link of organizerLinks) {
+    const child = responses.find((row) => row.id === link.child_id);
+    const parent = responses.find((row) => row.id === link.parent_id);
+    if (!child || !parent || child.id === parent.id || linked.has(child.id)) continue;
+    known.set(parent.id, [...(known.get(parent.id) || []), { ...child, kind: link.kind }]);
+    linked.set(child.id, parent);
   }
   const result = [];
   for (const row of responses) {
@@ -156,7 +163,7 @@ export function expandCompanions(responses, overrides = []) {
       status: row.status, note: `Acompanha ${row.name}. ${override ? 'Conferido pela Tábata.' : 'Identificado na observação; confira os nomes e a quantidade.'}`,
       created_at: row.created_at, updated_at: row.updated_at, is_companion: true, parent_id: row.id, automatic: !override, inferred_named: person.named,
     }));
-    result.push({ ...row, group_size: 1 + existing.length + referenced.length + companions.length, additional_companions: companions.map((p) => p.name),
+    result.push({ ...row, is_companion: linked.has(row.id), parent_id: linked.get(row.id)?.id, group_size: 1 + existing.length + referenced.length + companions.length, additional_companions: companions.map((p) => p.name),
       registered_companions: [...existing, ...referenced].map((p) => p.name), needs_review: review, review_reason: reason, reviewed: Boolean(override) });
     result.push(...companions);
   }
@@ -183,7 +190,7 @@ export function expandCompanions(responses, overrides = []) {
 export function peopleSummary(responses) {
   const totals = { yes: 0, maybe: 0, no: 0, total: responses.length, needs_review: 0 };
   for (const row of responses) {
-    totals[row.status]++;
+    totals[row.status] = (totals[row.status] || 0) + 1;
     if (row.needs_review) totals.needs_review++;
   }
   return totals;

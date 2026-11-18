@@ -68,3 +68,18 @@
   .response-table td:nth-child(4) { font-size: 11px; color: var(--cor-suave); }
   .response-table td:nth-child(4)::before { content: 'Atualização: '; }
 }
+
+.party-plan { margin-bottom: 26px; }
+.party-plan h2 { margin-bottom: 12px; }
+.party-plan p, .party-plan ul { margin-block: 12px; }
+.party-plan ul { padding-left: 20px; }
+.children-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.children-table caption { text-align: left; font-weight: 700; margin-block: 18px 12px; }
+.children-table th, .children-table td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--cor-linha); vertical-align: top; overflow-wrap: anywhere; }
+#souvenir-dialog { width: min(540px, calc(100% - 24px)); max-height: calc(100dvh - 30px); overflow-y: auto; padding: 24px; border: 1px solid var(--cor-linha); border-radius: 8px; background: var(--cor-papel); color: var(--cor-texto); }
+#souvenir-dialog::backdrop { background: rgb(0 0 0 / .65); }
+#souvenir-dialog label { display: block; margin-block: 16px 8px; }
+#souvenir-dialog select { width: 100%; min-height: 44px; }
+#souvenir-child { width: auto; }
+.status-pending { background: var(--cor-fundo); color: var(--cor-jeans); border: 1px solid var(--cor-linha); }
+@media (max-width: 699px) { .party-plan .table-wrap { overflow-x: auto; } .children-table { min-width: 600px; } }

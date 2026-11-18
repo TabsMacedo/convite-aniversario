@@ -129,3 +129,11 @@ npm test
 Os testes cobrem validação dos dados, alteração de uma resposta, nomes iguais de pessoas diferentes, acesso privado, JWT inválido e expirado, revogação ao sair, persistência após reinício e exportação DOCX com caracteres especiais.
 
 Referências técnicas: [SQLite no Node.js 22.12](https://nodejs.org/download/release/v22.12.0/docs/api/sqlite.html) e [especificação JWT](https://www.rfc-editor.org/rfc/rfc7519.html).
+
+## Atualização de convidados e lembrancinhas — 18/11/2026
+
+A versão aplica no banco persistente as presenças informadas pela Tábata para William e família, Jefferson e Natália, Vitória e família, Wellington e namorada, Maria Roberta, Daiane e filha, Letícia e Renan, Maicon e Ana. O arquivo privado do servidor lib/party-update.mjs aproveita registros existentes e salva a atualização uma única vez. Nomes ambíguos ficam sinalizados no painel para conferência; recados originais e respostas posteriores são preservados. Banu e Vinícius aparecem em **Não confirmou**, separado de **Talvez**. Uma resposta posterior pelo formulário original remove essa marca de pendência.
+
+A seção **Lembrancinhas e crianças** reúne as 13 crianças mencionadas e outras crianças classificadas no painel. O critério é: mulheres e meninas de qualquer idade e meninos até 12 anos inclusive recebem; homens e meninos de 13 anos ou mais não recebem. A idade é a da festa, em 30/01/2027. Use **Conferir lembrancinha** em cada pessoa para salvar a classificação, a faixa de idade e se deve entrar na lista de crianças. O total mostra apenas confirmados já classificados e destaca os demais confirmados pendentes; não representa um total fechado enquanto faltarem informações. O DOCX inclui a regra, as crianças e a classificação das pessoas.
+
+Os dados da atualização, os vínculos familiares e as classificações ficam no SQLite, em tabelas privadas. O endpoint público /api/health informa somente se o servidor iniciou e a versão em execução, sem nomes ou contagens de convidados. A migração é concluída antes de o servidor atender esse endpoint.

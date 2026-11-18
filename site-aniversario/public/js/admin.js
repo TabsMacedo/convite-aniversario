@@ -1,6 +1,6 @@
 const $ = (selector) => document.querySelector(selector);
 const login = $('#login-section'), dashboard = $('#dashboard');
-const labels = { yes: 'Vou', maybe: 'Talvez', no: 'Não vou' };
+const labels = { yes: 'Vou', maybe: 'Talvez', no: 'Não vou', pending: 'Não confirmou', unverified: 'Conferir presença' };
 let responses = [];
 
 function notify(element, text, error = false) {
@@ -11,6 +11,11 @@ function notify(element, text, error = false) {
 
 function showLogin(text = '') {
   $('#companions-dialog').close();
+  $('#souvenir-dialog').close();
+  editingSouvenir = undefined;
+  $('#children-list').replaceChildren();
+  $('#party-issues').replaceChildren();
+  $('#souvenir-summary').textContent = '';
   $('#companions-note').textContent = '';
   $('#companions-owner').textContent = '';
   $('#registered-companions').textContent = '';
@@ -18,7 +23,7 @@ function showLogin(text = '') {
   editingResponse = undefined;
   responses = [];
   $('#response-list').replaceChildren();
-  for (const key of ['yes','maybe','no','total']) $(`#count-${key}`).textContent = '0';
+  for (const key of ['yes','maybe','no','pending','total']) $(`#count-${key}`).textContent = '0';
   $('#search').value = '';
   $('#filter').value = 'all';
   dashboard.hidden = true;
@@ -61,7 +66,7 @@ const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, 
 function renderList() {
   const query = normalize($('#search').value.trim());
   const filter = $('#filter').value;
-  const visible = responses.filter((row) => (filter === 'all' || filter === 'review' && row.needs_review || row.status === filter) && normalize(`${row.name} ${row.note}`).includes(query));
+  const visible = responses.filter((row) => (filter === 'all' || filter === 'review' && row.needs_review || filter === 'children' && row.souvenir?.is_child || filter === 'souvenir-yes' && row.souvenir?.eligibility === 'yes' || filter === 'souvenir-review' && row.souvenir?.eligibility === 'unknown' || row.status === filter) && normalize(`${row.name} ${row.note}`).includes(query));
   const fragment = document.createDocumentFragment();
   for (const row of visible) {
     const tr = document.createElement('tr');
@@ -85,6 +90,16 @@ function renderList() {
     badge.textContent = labels[row.status];
     status.append(badge);
     note.textContent = row.note || 'Sem observação.';
+    const souvenir = document.createElement('p');
+    souvenir.className = 'small-note';
+    souvenir.textContent = 'Lembrancinha: ' + souvenirLabels[row.souvenir?.eligibility || 'unknown'] + '. ' + ({ female: 'Mulher ou menina', male: 'Homem ou menino', unknown: 'Classificação a confirmar' }[row.souvenir?.gender || 'unknown']) + ' · ' + ageLabels[row.souvenir?.age_band || 'unknown'] + '. ' + (row.souvenir?.note || '');
+    note.append(souvenir);
+    const classify = document.createElement('button');
+    classify.type = 'button'; classify.className = 'companion-edit';
+    classify.textContent = 'Conferir lembrancinha';
+    classify.setAttribute('aria-label', 'Conferir lembrancinha de ' + row.name);
+    classify.addEventListener('click', () => openSouvenir(row));
+    note.append(classify);
     if (!row.is_companion) {
       if (row.needs_review) {
         const warning = document.createElement('p');
@@ -115,7 +130,7 @@ async function loadResponses(initial = false) {
   try {
     const result = await api('/api/admin/responses');
     responses = result.responses;
-    const totals = { yes: 0, maybe: 0, no: 0 };
+    const totals = { yes: 0, maybe: 0, no: 0, pending: 0 };
     for (const row of responses) totals[row.status]++;
     for (const [key, count] of Object.entries(totals)) $(`#count-${key}`).textContent = String(count);
     $('#count-total').textContent = String(responses.length);
@@ -124,6 +139,7 @@ async function loadResponses(initial = false) {
     if (reviewCount) $('#review-summary').textContent = `${reviewCount} ${reviewCount === 1 ? 'recado precisa' : 'recados precisam'} de conferência. O total considera as pessoas identificadas até agora; grupos sem quantidade clara ainda podem estar incompletos. Use o filtro “Observações para conferir”.`;
     $('#updated-at').textContent = `Atualizado em ${formatDate(new Date())}`;
     renderList();
+    renderParty(result.party);
     login.hidden = true;
     dashboard.hidden = false;
     $('#initial-loading').hidden = true;
@@ -218,4 +234,48 @@ async function saveCompanions(reset = false) {
 $('#companions-form').addEventListener('submit', (event) => { event.preventDefault(); saveCompanions(); });
 $('#reset-companions').addEventListener('click', () => saveCompanions(true));
 $('#close-companions').addEventListener('click', () => $('#companions-dialog').close());
+
+const souvenirLabels = { yes: 'recebe', no: 'não recebe', unknown: 'conferir classificação ou idade' };
+const genderLabels = { female: 'Menina', male: 'Menino', unknown: 'Conferir se é menino ou menina' };
+const ageLabels = { up_to_12: 'até 12 anos', over_12: '13 anos ou mais', unknown: 'idade a confirmar' };
+let editingSouvenir;
+function renderParty(party) {
+  if (!party) return;
+  $('#souvenir-rule').textContent = party.rule;
+  const totals = party.totals;
+  $('#souvenir-summary').textContent = totals.confirmed_eligible + ' lembrancinha(s) para confirmados já classificados; ' + totals.confirmed_pending_classification + ' confirmado(s) ainda precisam de classificação ou idade. Levantamento: ' + totals.mentioned_children + ' crianças. O total de kits ainda pode aumentar após as conferências.';
+  $('#party-issues').replaceChildren(...party.issues.map((issue) => { const li = document.createElement('li'); li.textContent = issue; return li; }));
+  const fragment = document.createDocumentFragment();
+  for (const child of party.children) {
+    const tr = document.createElement('tr');
+    for (const value of [child.family, child.name + (child.note ? ' — ' + child.note : ''), genderLabels[child.gender] + ' · ' + ageLabels[child.age_band], labels[child.status], souvenirLabels[child.eligibility] + (child.status === 'yes' ? '' : ' se comparecer')]) {
+      const td = document.createElement('td'); td.textContent = value; tr.append(td);
+    }
+    fragment.append(tr);
+  }
+  $('#children-list').replaceChildren(fragment);
+}
+function openSouvenir(row) {
+  editingSouvenir = row.id;
+  $('#souvenir-owner').textContent = row.name;
+  $('#souvenir-gender').value = row.souvenir?.gender || 'unknown';
+  $('#souvenir-age').value = row.souvenir?.age_band || 'unknown';
+  $('#souvenir-child').checked = Boolean(row.souvenir?.is_child);
+  $('#souvenir-message').hidden = true;
+  $('#souvenir-dialog').showModal();
+}
+$('#close-souvenir').addEventListener('click', () => $('#souvenir-dialog').close());
+$('#souvenir-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!editingSouvenir || $('#save-souvenir').disabled) return;
+  $('#save-souvenir').disabled = true;
+  try {
+    await api('/api/admin/souvenir', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ response_id: editingSouvenir, gender: $('#souvenir-gender').value, age_band: $('#souvenir-age').value, is_child: $('#souvenir-child').checked }) });
+    $('#souvenir-dialog').close(); await loadResponses();
+  } catch (error) {
+    if (error.status === 401) handleError(error);
+    else notify($('#souvenir-message'), error.message, true);
+  } finally { $('#save-souvenir').disabled = false; }
+});
+
 loadResponses(true);

@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createGuestDocx } from './lib/docx.mjs';
 import { registerConfirmedGuests } from './lib/confirmed-guests.mjs';
 import { expandCompanions, peopleSummary } from './lib/companions.mjs';
+import { registerPartyUpdate, partyLinks, attendanceRows, classifyPeople, partyPlan, updateSouvenir, release } from './lib/party-update.mjs';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const scrypt = promisify(scryptCallback);
@@ -142,12 +143,13 @@ export async function createApp(options = {}) {
       response_id TEXT PRIMARY KEY REFERENCES responses(id), companions TEXT NOT NULL, note_snapshot TEXT NOT NULL
     ) STRICT;`);
   registerConfirmedGuests(db);
+  registerPartyUpdate(db, options.applyPartyUpdate !== false);
   if (passwordChanged) db.exec('DELETE FROM sessions');
 
   const cookie = (name, value, seconds) => `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure ? '; Secure' : ''}`;
   const findResponse = db.prepare('SELECT name, status, note FROM responses WHERE edit_hash = ?');
   const rows = db.prepare('SELECT id, name, status, note, created_at, updated_at FROM responses ORDER BY updated_at DESC, id');
-  const listPeople = () => expandCompanions(rows.all(), db.prepare('SELECT * FROM companion_overrides').all());
+  const listPeople = () => classifyPeople(db, expandCompanions(attendanceRows(db, rows.all()), db.prepare('SELECT * FROM companion_overrides').all(), partyLinks(db)));
   const session = (req) => {
     const token = readToken(cookies(req).tabata_admin || '', config.jwtSecret);
     return token && db.prepare('SELECT jti FROM sessions WHERE jti = ? AND expires_at > ?').get(token.jti, Math.floor(Date.now() / 1000)) ? token : null;
@@ -201,6 +203,7 @@ export async function createApp(options = {}) {
           throw new HttpError(403, 'Abra o site diretamente para enviar sua resposta.');
         }
       }
+      if (route === '/api/health' && req.method === 'GET') return json(res, 200, { status: 'ok', release });
       if (route === '/api/rsvp' && req.method === 'GET') {
         const token = cookies(req).tabata_rsvp;
         return json(res, 200, { response: token ? findResponse.get(hash(token)) || null : null });
@@ -216,7 +219,10 @@ export async function createApp(options = {}) {
         const token = cookies(req).tabata_rsvp;
         const existing = token && findResponse.get(hash(token));
         const now = new Date().toISOString();
-        if (existing) db.prepare('UPDATE responses SET name = ?, status = ?, note = ?, updated_at = ? WHERE edit_hash = ?').run(name, body.status, note, now, hash(token));
+        if (existing) {
+          db.prepare('UPDATE responses SET name = ?, status = ?, note = ?, updated_at = ? WHERE edit_hash = ?').run(name, body.status, note, now, hash(token));
+          db.prepare('DELETE FROM organizer_attendance_pending WHERE response_id = (SELECT id FROM responses WHERE edit_hash = ?)').run(hash(token));
+        }
         else {
           const newToken = randomBytes(32).toString('base64url');
           db.prepare('INSERT INTO responses VALUES (?, ?, ?, ?, ?, ?, ?)').run(randomUUID(), hash(newToken), name, body.status, note, now, now);
@@ -249,7 +255,13 @@ export async function createApp(options = {}) {
       if (route === '/api/admin/responses' && req.method === 'GET') {
         requireAdmin(req);
         const responses = listPeople();
-        return json(res, 200, { responses, totals: peopleSummary(responses) });
+        return json(res, 200, { responses, totals: peopleSummary(responses), party: partyPlan(db, responses) });
+      }
+      if (route === '/api/admin/souvenir' && req.method === 'POST') {
+        requireAdmin(req);
+        const result = updateSouvenir(db, listPeople(), await readJson(req));
+        const { status, ...body } = result;
+        return json(res, status, body);
       }
       if (route === '/api/admin/companions' && req.method === 'POST') {
         requireAdmin(req);
@@ -270,7 +282,8 @@ export async function createApp(options = {}) {
       }
       if (route === '/api/admin/export.docx' && req.method === 'GET') {
         requireAdmin(req);
-        const document = createGuestDocx(listPeople());
+        const people = listPeople();
+        const document = createGuestDocx(people, new Date(), partyPlan(db, people));
         res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': 'attachment; filename="Presencas-Tabata.docx"', 'Content-Length': document.length, 'Cache-Control': 'no-store' });
         return res.end(document);
       }

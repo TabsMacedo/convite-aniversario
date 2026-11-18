@@ -19,7 +19,7 @@ async function fixture(options = {}, prepare) {
   const dataDir = await mkdtemp(resolve(qaRoot, 'integration-'));
   if (prepare) await prepare(dataDir);
   const start = async () => {
-    const app = await createApp({ dataDir, adminPassword: password, jwtSecret: secret, ...options });
+    const app = await createApp({ dataDir, adminPassword: password, jwtSecret: secret, applyPartyUpdate: false, ...options });
     await new Promise((done) => app.server.listen(0, '127.0.0.1', done));
     return app;
   };
