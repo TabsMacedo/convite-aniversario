@@ -2,9 +2,10 @@ import { randomBytes, createHash } from 'node:crypto';
 import { expandCompanions, parseCompanions } from './companions.mjs';
 import { guestChangesId, aolibamaGroupId, registerJaquelineChildren } from './guest-changes.mjs';
 import { uniqueMariaRoberta } from './guest-identities.mjs';
+import { coupleCorrectionId, orderCorrectedCouples } from './couple-corrections.mjs';
 
 const originalUpdate = 'party-guests-2026-11-18-v1';
-export const release = 'party-guests-2026-11-30-v2';
+export const release = 'party-guests-2026-11-30-v3';
 export const souvenirRule = 'Criança é quem tem menos de 12 anos: a partir de 12 anos não entra na contagem de crianças. Mulheres e meninas de qualquer idade e meninos menores de 12 anos recebem lembrancinha. Homens e meninos a partir de 12 anos não recebem. Idades consideradas em 30/01/2027.';
 const norm = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLocaleLowerCase('pt-BR').trim().replace(/\s+/gu, ' ');
 const person = (name, gender, kind = 'adult', extra = {}) => ({ name, gender, kind, ...extra });
@@ -247,7 +248,7 @@ export function classifyPeople(db, people) {
   const jaquelineId = saved && JSON.parse(saved.data).outcomes.find((row) => row.key === 'jaqueline')?.parent_id;
   const cousins = jaquelineId ? people.filter((row) => row.parent_id === jaquelineId && norm(row.name) === 'gabriel' && row.id !== 'family-gabriel') : [];
   const cousinId = cousins.length === 1 ? cousins[0].id : undefined;
-  return uniqueMariaRoberta(people.map((row) => {
+  return orderCorrectedCouples(uniqueMariaRoberta(people.map((row) => {
     const detail = details.get(rowKey(row));
     const identity = row.id === 'family-gabriel' ? 'Marido da Tábata; pessoa diferente do Gabriel, priminho pequeno.'
       : row.id === cousinId ? 'Priminho pequeno da Tábata; pessoa diferente do Gabriel, marido da Tábata.' : '';
@@ -257,7 +258,7 @@ export function classifyPeople(db, people) {
     if (detail?.gender === 'female' || detail?.age_band === 'under_12') eligibility = 'yes';
     else if (detail?.gender === 'male' && detail?.age_band === 'from_12') eligibility = 'no';
     return { ...row, confirmed_homonym: confirmedHomonym, souvenir: { person_key: rowKey(row), gender: detail?.gender || 'unknown', age_band: detail?.age_band || 'unknown', is_child: detail?.age_band === 'under_12', child_mentioned: Boolean(detail?.is_child), note: [detail?.note, identity].filter(Boolean).join(' '), eligibility } };
-  }));
+  })));
 }
 export function partyPlan(db, people) {
   const saved = db.prepare('SELECT data FROM organizer_party_plan WHERE id = ?').get(originalUpdate);
@@ -285,7 +286,7 @@ export function partyPlan(db, people) {
   }
   const confirmed = people.filter((row) => row.status === 'yes');
   const duplicates = duplicateNames(people);
-  const guestIssues = [guestChangesId, aolibamaGroupId].flatMap((id) => {
+  const guestIssues = [guestChangesId, aolibamaGroupId, coupleCorrectionId].flatMap((id) => {
     const saved = db.prepare('SELECT data FROM organizer_party_plan WHERE id = ?').get(id);
     return saved ? JSON.parse(saved.data).issues : [];
   });
