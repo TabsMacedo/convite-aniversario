@@ -130,7 +130,7 @@ async function loadResponses(initial = false) {
     const totals = { yes: 0, maybe: 0, no: 0, pending: 0 };
     for (const row of responses) totals[row.status]++;
     for (const [key, count] of Object.entries(totals)) $(`#count-${key}`).textContent = String(count);
-    $('#count-total').textContent = String(responses.length);
+    $('#count-total').textContent = String(totals.yes);
     const reviewCount = responses.filter((row) => row.needs_review).length;
     $('#review-summary').hidden = reviewCount === 0;
     if (reviewCount) $('#review-summary').textContent = `${reviewCount} ${reviewCount === 1 ? 'recado precisa' : 'recados precisam'} de conferência. O total considera as pessoas identificadas até agora; grupos sem quantidade clara ainda podem estar incompletos. Use o filtro “Observações para conferir”.`;

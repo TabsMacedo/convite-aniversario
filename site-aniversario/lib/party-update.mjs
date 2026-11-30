@@ -3,9 +3,10 @@ import { expandCompanions, parseCompanions } from './companions.mjs';
 import { guestChangesId, aolibamaGroupId, registerJaquelineChildren } from './guest-changes.mjs';
 import { uniqueMariaRoberta } from './guest-identities.mjs';
 import { coupleCorrectionId, orderCorrectedCouples } from './couple-corrections.mjs';
+import { attendanceCorrectionId } from './attendance-correction.mjs';
 
 const originalUpdate = 'party-guests-2026-11-18-v1';
-export const release = 'party-guests-2026-11-30-v3';
+export const release = 'party-guests-2026-11-30-v4';
 export const souvenirRule = 'Criança é quem tem menos de 12 anos: a partir de 12 anos não entra na contagem de crianças. Mulheres e meninas de qualquer idade e meninos menores de 12 anos recebem lembrancinha. Homens e meninos a partir de 12 anos não recebem. Idades consideradas em 30/01/2027.';
 const norm = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLocaleLowerCase('pt-BR').trim().replace(/\s+/gu, ' ');
 const person = (name, gender, kind = 'adult', extra = {}) => ({ name, gender, kind, ...extra });
@@ -21,7 +22,7 @@ const groups = [
   { key: 'angelita', name: 'Angelita', gender: 'female', people: [person('Filha da Angelita (nome a confirmar)', 'female', 'child', { unnamed: true }), person('Bebê da Angelita (nome a confirmar)', 'unknown', 'child', { unnamed: true, age_band: 'under_12' })] },
   { key: 'stephanie', name: 'Stephanie', gender: 'female', people: [person('Laís', 'female', 'child'), person('Manoel', 'male', 'child'), person('Enzo', 'male', 'child')] },
   { key: 'jaqueline', name: 'Jaqueline', gender: 'female', people: [person('Guilherme', 'male', 'child'), person('Gabriel', 'male', 'child')] },
-  { key: 'pamela', name: 'Pâmela', gender: 'female', people: [person('Henrique', 'male', 'child')] },
+  { key: 'pamela', name: 'Pâmela', gender: 'female', people: [] },
 ];
 const rowKey = (row) => row.is_companion && row.parent_id && row.id.startsWith('companion:')
   ? 'companion:' + row.parent_id + ':' + norm(row.name) : row.id;
@@ -286,7 +287,7 @@ export function partyPlan(db, people) {
   }
   const confirmed = people.filter((row) => row.status === 'yes');
   const duplicates = duplicateNames(people);
-  const guestIssues = [guestChangesId, aolibamaGroupId, coupleCorrectionId].flatMap((id) => {
+  const guestIssues = [guestChangesId, aolibamaGroupId, coupleCorrectionId, attendanceCorrectionId].flatMap((id) => {
     const saved = db.prepare('SELECT data FROM organizer_party_plan WHERE id = ?').get(id);
     return saved ? JSON.parse(saved.data).issues : [];
   });

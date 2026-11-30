@@ -122,9 +122,11 @@ export function expandCompanions(responses, overrides = [], organizerLinks = [])
     let review = parsed.needs_review;
     let reason = review ? 'O recado não deixa a quantidade ou a presença de todos clara.' : '';
     if (override) {
-      people = JSON.parse(override.companions).map((name) => ({ name, kind: 'manual', named: true }));
-      review = override.note_snapshot !== row.note;
-      reason = review ? 'O recado mudou depois da sua conferência. Confira os acompanhantes novamente.' : '';
+      const names = JSON.parse(override.companions);
+      const quantity = (name) => /^\d+(?:\s+(?:pessoas?|acompanhantes?|filhos?))?$/u.test(normalize(name));
+      people = [...new Map(names.filter((name) => !quantity(name)).map((name) => [normalize(name), name])).values()].map((name) => ({ name, kind: 'manual', named: true }));
+      review = override.note_snapshot !== row.note || names.some(quantity);
+      reason = names.some(quantity) ? 'Uma quantidade foi preenchida como nome. Confira os acompanhantes; números não contam como pessoas individuais.' : review ? 'O recado mudou depois da sua conferência. Confira os acompanhantes novamente.' : '';
     } else {
       const remainingKnown = [...existing];
       const additional = [];
