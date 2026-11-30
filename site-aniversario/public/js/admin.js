@@ -13,9 +13,6 @@ function showLogin(text = '') {
   $('#companions-dialog').close();
   $('#souvenir-dialog').close();
   editingSouvenir = undefined;
-  $('#children-list').replaceChildren();
-  $('#party-issues').replaceChildren();
-  $('#souvenir-summary').textContent = '';
   $('#companions-note').textContent = '';
   $('#companions-owner').textContent = '';
   $('#registered-companions').textContent = '';
@@ -139,7 +136,6 @@ async function loadResponses(initial = false) {
     if (reviewCount) $('#review-summary').textContent = `${reviewCount} ${reviewCount === 1 ? 'recado precisa' : 'recados precisam'} de conferência. O total considera as pessoas identificadas até agora; grupos sem quantidade clara ainda podem estar incompletos. Use o filtro “Observações para conferir”.`;
     $('#updated-at').textContent = `Atualizado em ${formatDate(new Date())}`;
     renderList();
-    renderParty(result.party);
     login.hidden = true;
     dashboard.hidden = false;
     $('#initial-loading').hidden = true;
@@ -236,25 +232,8 @@ $('#reset-companions').addEventListener('click', () => saveCompanions(true));
 $('#close-companions').addEventListener('click', () => $('#companions-dialog').close());
 
 const souvenirLabels = { yes: 'recebe', no: 'não recebe', unknown: 'conferir classificação ou idade' };
-const genderLabels = { female: 'Menina', male: 'Menino', unknown: 'Conferir se é menino ou menina' };
 const ageLabels = { under_12: 'menos de 12 anos', from_12: '12 anos ou mais', unknown: 'idade a confirmar' };
 let editingSouvenir;
-function renderParty(party) {
-  if (!party) return;
-  $('#souvenir-rule').textContent = party.rule;
-  const totals = party.totals;
-  $('#souvenir-summary').textContent = (totals.confirmed_children || 0) + ' criança(s) com presença confirmada e menos de 12 anos. Levantamento: ' + totals.mentioned_children + ' pessoas citadas como crianças; ' + (totals.children_pending_age || 0) + ' ainda precisam conferir idade; ' + (totals.mentioned_from_12 || 0) + ' têm 12 anos ou mais e ficam fora da contagem infantil. Lembrancinhas: ' + totals.confirmed_eligible + ' para confirmados já classificados; ' + totals.confirmed_pending_classification + ' confirmado(s) ainda precisam de classificação ou idade. Nomes repetidos para conferir: ' + (party.duplicates?.length || 0) + '. O total ainda depende das pendências.';
-  $('#party-issues').replaceChildren(...party.issues.map((issue) => { const li = document.createElement('li'); li.textContent = issue; return li; }));
-  const fragment = document.createDocumentFragment();
-  for (const child of party.children) {
-    const tr = document.createElement('tr');
-    for (const value of [child.family, child.name + (child.note ? ' — ' + child.note : ''), genderLabels[child.gender] + ' · ' + ageLabels[child.age_band], labels[child.status], souvenirLabels[child.eligibility] + (child.status === 'yes' ? '' : ' se comparecer')]) {
-      const td = document.createElement('td'); td.textContent = value; tr.append(td);
-    }
-    fragment.append(tr);
-  }
-  $('#children-list').replaceChildren(fragment);
-}
 function openSouvenir(row) {
   editingSouvenir = row.id;
   $('#souvenir-owner').textContent = row.name;

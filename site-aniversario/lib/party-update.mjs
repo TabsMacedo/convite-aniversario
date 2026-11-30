@@ -1,6 +1,7 @@
 import { randomBytes, createHash } from 'node:crypto';
 import { expandCompanions, parseCompanions } from './companions.mjs';
-import { guestChangesId } from './guest-changes.mjs';
+import { guestChangesId, aolibamaGroupId, registerJaquelineChildren } from './guest-changes.mjs';
+import { uniqueMariaRoberta } from './guest-identities.mjs';
 
 const originalUpdate = 'party-guests-2026-11-18-v1';
 export const release = 'party-guests-2026-11-30-v2';
@@ -18,7 +19,7 @@ const groups = [
   { key: 'maicon', name: 'Maicon', confirmed: true, people: [person('Ana', 'female', 'partner')] },
   { key: 'angelita', name: 'Angelita', gender: 'female', people: [person('Filha da Angelita (nome a confirmar)', 'female', 'child', { unnamed: true }), person('Bebê da Angelita (nome a confirmar)', 'unknown', 'child', { unnamed: true, age_band: 'under_12' })] },
   { key: 'stephanie', name: 'Stephanie', gender: 'female', people: [person('Laís', 'female', 'child'), person('Manoel', 'male', 'child'), person('Enzo', 'male', 'child')] },
-  { key: 'jaqueline', name: 'Jaqueline', gender: 'female', people: [person('Guilherme', 'male', 'child'), person('Gabriel', 'male', 'child'), person('Terceira criança da Jaqueline (nome a confirmar)', 'unknown', 'child', { unnamed: true })] },
+  { key: 'jaqueline', name: 'Jaqueline', gender: 'female', people: [person('Guilherme', 'male', 'child'), person('Gabriel', 'male', 'child')] },
   { key: 'pamela', name: 'Pâmela', gender: 'female', people: [person('Henrique', 'male', 'child')] },
 ];
 const rowKey = (row) => row.is_companion && row.parent_id && row.id.startsWith('companion:')
@@ -217,6 +218,7 @@ function registerGuestReview(db) {
     }
     db.exec('COMMIT');
   } catch (error) { db.exec('ROLLBACK'); throw error; }
+  registerJaquelineChildren(db);
 }
 
 export function duplicateNames(people) {
@@ -245,7 +247,7 @@ export function classifyPeople(db, people) {
   const jaquelineId = saved && JSON.parse(saved.data).outcomes.find((row) => row.key === 'jaqueline')?.parent_id;
   const cousins = jaquelineId ? people.filter((row) => row.parent_id === jaquelineId && norm(row.name) === 'gabriel' && row.id !== 'family-gabriel') : [];
   const cousinId = cousins.length === 1 ? cousins[0].id : undefined;
-  return people.map((row) => {
+  return uniqueMariaRoberta(people.map((row) => {
     const detail = details.get(rowKey(row));
     const identity = row.id === 'family-gabriel' ? 'Marido da Tábata; pessoa diferente do Gabriel, priminho pequeno.'
       : row.id === cousinId ? 'Priminho pequeno da Tábata; pessoa diferente do Gabriel, marido da Tábata.' : '';
@@ -255,7 +257,7 @@ export function classifyPeople(db, people) {
     if (detail?.gender === 'female' || detail?.age_band === 'under_12') eligibility = 'yes';
     else if (detail?.gender === 'male' && detail?.age_band === 'from_12') eligibility = 'no';
     return { ...row, confirmed_homonym: confirmedHomonym, souvenir: { person_key: rowKey(row), gender: detail?.gender || 'unknown', age_band: detail?.age_band || 'unknown', is_child: detail?.age_band === 'under_12', child_mentioned: Boolean(detail?.is_child), note: [detail?.note, identity].filter(Boolean).join(' '), eligibility } };
-  });
+  }));
 }
 export function partyPlan(db, people) {
   const saved = db.prepare('SELECT data FROM organizer_party_plan WHERE id = ?').get(originalUpdate);
@@ -283,8 +285,12 @@ export function partyPlan(db, people) {
   }
   const confirmed = people.filter((row) => row.status === 'yes');
   const duplicates = duplicateNames(people);
-  const guestChanges = db.prepare('SELECT data FROM organizer_party_plan WHERE id = ?').get(guestChangesId);
-  const issues = [...state.issues, ...(guestChanges ? JSON.parse(guestChanges.data).issues : []), ...duplicates.map((group) => 'Nome repetido para conferir: ' + group.name + ' (' + group.people.map((row) => row.family).join('; ') + '). Confirmar se é a mesma pessoa antes de unir registros.')];
+  const guestIssues = [guestChangesId, aolibamaGroupId].flatMap((id) => {
+    const saved = db.prepare('SELECT data FROM organizer_party_plan WHERE id = ?').get(id);
+    return saved ? JSON.parse(saved.data).issues : [];
+  });
+  const previousIssues = state.issues.filter((issue) => issue !== 'Há mais de um registro para Maria Roberta; conferir o grupo antes de alterar.');
+  const issues = [...previousIssues, ...guestIssues, ...duplicates.map((group) => 'Nome repetido para conferir: ' + group.name + ' (' + group.people.map((row) => row.family).join('; ') + '). Confirmar se é a mesma pessoa antes de unir registros.')];
   return { rule: souvenirRule, children, duplicates, issues, totals: {
     mentioned_children: children.length,
     confirmed_children: confirmed.filter((row) => row.souvenir.age_band === 'under_12').length,
@@ -300,6 +306,6 @@ export function updateSouvenir(db, people, body) {
   if (!row) return { status: 404, error: 'Convidado não encontrado. Atualize a lista.' };
   if (!['female','male','unknown'].includes(body.gender) || !['under_12','from_12','unknown'].includes(body.age_band) || typeof body.is_child !== 'boolean') return { status: 400, error: 'Confira a classificação e a faixa de idade. Crianças têm menos de 12 anos.' };
   db.prepare('INSERT INTO souvenir_details VALUES (?, ?, ?, ?, ?) ON CONFLICT(person_key) DO UPDATE SET gender = excluded.gender, age_band = excluded.age_band, is_child = excluded.is_child')
-    .run(rowKey(row), body.gender, body.age_band, body.is_child ? 1 : 0, '');
+    .run(row.souvenir?.person_key || rowKey(row), body.gender, body.age_band, body.is_child ? 1 : 0, '');
   return { status: 200, message: 'Classificação da lembrancinha salva.' };
 }
