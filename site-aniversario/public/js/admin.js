@@ -237,13 +237,13 @@ $('#close-companions').addEventListener('click', () => $('#companions-dialog').c
 
 const souvenirLabels = { yes: 'recebe', no: 'não recebe', unknown: 'conferir classificação ou idade' };
 const genderLabels = { female: 'Menina', male: 'Menino', unknown: 'Conferir se é menino ou menina' };
-const ageLabels = { up_to_12: 'até 12 anos', over_12: '13 anos ou mais', unknown: 'idade a confirmar' };
+const ageLabels = { under_12: 'menos de 12 anos', from_12: '12 anos ou mais', unknown: 'idade a confirmar' };
 let editingSouvenir;
 function renderParty(party) {
   if (!party) return;
   $('#souvenir-rule').textContent = party.rule;
   const totals = party.totals;
-  $('#souvenir-summary').textContent = totals.confirmed_eligible + ' lembrancinha(s) para confirmados já classificados; ' + totals.confirmed_pending_classification + ' confirmado(s) ainda precisam de classificação ou idade. Levantamento: ' + totals.mentioned_children + ' crianças. O total de kits ainda pode aumentar após as conferências.';
+  $('#souvenir-summary').textContent = (totals.confirmed_children || 0) + ' criança(s) com presença confirmada e menos de 12 anos. Levantamento: ' + totals.mentioned_children + ' pessoas citadas como crianças; ' + (totals.children_pending_age || 0) + ' ainda precisam conferir idade; ' + (totals.mentioned_from_12 || 0) + ' têm 12 anos ou mais e ficam fora da contagem infantil. Lembrancinhas: ' + totals.confirmed_eligible + ' para confirmados já classificados; ' + totals.confirmed_pending_classification + ' confirmado(s) ainda precisam de classificação ou idade. Nomes repetidos para conferir: ' + (party.duplicates?.length || 0) + '. O total ainda depende das pendências.';
   $('#party-issues').replaceChildren(...party.issues.map((issue) => { const li = document.createElement('li'); li.textContent = issue; return li; }));
   const fragment = document.createDocumentFragment();
   for (const child of party.children) {
@@ -260,7 +260,7 @@ function openSouvenir(row) {
   $('#souvenir-owner').textContent = row.name;
   $('#souvenir-gender').value = row.souvenir?.gender || 'unknown';
   $('#souvenir-age').value = row.souvenir?.age_band || 'unknown';
-  $('#souvenir-child').checked = Boolean(row.souvenir?.is_child);
+  $('#souvenir-child').checked = Boolean(row.souvenir?.child_mentioned || row.souvenir?.is_child);
   $('#souvenir-message').hidden = true;
   $('#souvenir-dialog').showModal();
 }

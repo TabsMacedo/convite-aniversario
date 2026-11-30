@@ -48,7 +48,7 @@
         <p id="souvenir-summary" role="status"></p>
         <p class="small-note">A contagem inclui somente pessoas confirmadas e classificadas. Quem ainda precisa informar idade ou classificação aparece como pendência. As idades são as do dia 30/01/2027.</p>
         <ul id="party-issues" class="small-note"></ul>
-        <div class="table-wrap"><table class="children-table"><caption>Crianças informadas pela Tábata e demais crianças classificadas no painel</caption><thead><tr><th scope="col">Família</th><th scope="col">Criança</th><th scope="col">Classificação / idade</th><th scope="col">Presença</th><th scope="col">Lembrancinha</th></tr></thead><tbody id="children-list"></tbody></table></div>
+        <div class="table-wrap"><table class="children-table"><caption>Pessoas citadas como crianças — conferir nomes, presença e idade; a partir de 12 anos ficam fora da contagem infantil</caption><thead><tr><th scope="col">Família</th><th scope="col">Nome</th><th scope="col">Classificação / idade</th><th scope="col">Presença</th><th scope="col">Lembrancinha</th></tr></thead><tbody id="children-list"></tbody></table></div>
       </section>
       <div class="response-panel">
         <div class="filters"><div><label for="search">Procurar por nome ou recado</label><input id="search" type="search" placeholder="Digite para procurar…" autocomplete="off"></div><div><label for="filter">Mostrar respostas</label><select id="filter"><option value="all">Todas as pessoas</option><option value="yes">Vou</option><option value="maybe">Talvez</option><option value="no">Não vou</option><option value="pending">Não confirmou</option><option value="review">Observações para conferir</option><option value="children">Crianças classificadas</option><option value="souvenir-yes">Recebem lembrancinha</option><option value="souvenir-review">Lembrancinhas para conferir</option></select></div></div>
@@ -74,8 +74,8 @@
     <dialog id="souvenir-dialog" aria-labelledby="souvenir-title"><form id="souvenir-form">
       <h2 id="souvenir-title">Conferir lembrancinha</h2><p id="souvenir-owner"></p>
       <label for="souvenir-gender">Classificação</label><select id="souvenir-gender"><option value="unknown">Ainda não informado</option><option value="female">Mulher ou menina</option><option value="male">Homem ou menino</option></select>
-      <label for="souvenir-age">Idade em 30/01/2027</label><select id="souvenir-age"><option value="unknown">Idade a confirmar</option><option value="up_to_12">Até 12 anos, inclusive</option><option value="over_12">13 anos ou mais</option></select>
-      <label><input id="souvenir-child" type="checkbox"> Incluir na lista de crianças</label>
+      <label for="souvenir-age">Idade em 30/01/2027</label><select id="souvenir-age"><option value="unknown">Idade a confirmar</option><option value="under_12">Menos de 12 anos (até 11)</option><option value="from_12">12 anos ou mais</option></select>
+      <label><input id="souvenir-child" type="checkbox"> Pessoa citada como criança (a idade determina se entra na contagem)</label>
       <p id="souvenir-message" class="notice notice-error" role="status" hidden></p>
       <div class="companion-actions"><button class="button button-pink" id="save-souvenir" type="submit">Salvar classificação</button><button class="button button-outline" id="close-souvenir" type="button">Cancelar</button></div>
     </form></dialog>

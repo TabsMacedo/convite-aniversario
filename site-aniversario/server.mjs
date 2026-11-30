@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib';
 import { DatabaseSync } from 'node:sqlite';
 import { createGuestDocx } from './lib/docx.mjs';
 import { registerConfirmedGuests } from './lib/confirmed-guests.mjs';
+import { registerGuestChanges } from './lib/guest-changes.mjs';
 import { expandCompanions, peopleSummary } from './lib/companions.mjs';
 import { registerPartyUpdate, partyLinks, attendanceRows, classifyPeople, partyPlan, updateSouvenir, release } from './lib/party-update.mjs';
 
@@ -144,6 +145,7 @@ export async function createApp(options = {}) {
     ) STRICT;`);
   registerConfirmedGuests(db);
   registerPartyUpdate(db, options.applyPartyUpdate !== false);
+  if (options.applyPartyUpdate !== false) registerGuestChanges(db);
   if (passwordChanged) db.exec('DELETE FROM sessions');
 
   const cookie = (name, value, seconds) => `${name}=${value}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${seconds}${secure ? '; Secure' : ''}`;

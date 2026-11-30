@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { createApp } from '../server.mjs';
 import { registerConfirmedGuests } from '../lib/confirmed-guests.mjs';
 import { expandCompanions, peopleSummary } from '../lib/companions.mjs';
-import { registerPartyUpdate, attendanceRows, classifyPeople, partyPlan, partyLinks, release, updateSouvenir } from '../lib/party-update.mjs';
+import { registerPartyUpdate, attendanceRows, classifyPeople, partyPlan, partyLinks, release, updateSouvenir, duplicateNames } from '../lib/party-update.mjs';
 
 function database() {
   const db = new DatabaseSync(':memory:');
@@ -30,7 +30,7 @@ test('atualização aplica as 18 presenças, separa não confirmados e preserva 
     assert.equal(totals.pending, 2);
     assert.equal(totals.maybe, 0);
     assert.equal(totals.total, 28);
-    for (const name of ['Banu','Vinícius']) assert.equal(before.find((row) => row.name === name).status, 'pending');
+    for (const name of ['Manoela Gianini','Vinícius']) assert.equal(before.find((row) => row.name === name).status, 'pending');
     const plan = partyPlan(db, before);
     assert.equal(plan.children.length, 13);
     assert.equal(plan.children.filter((row) => row.status === 'yes').length, 4);
@@ -38,14 +38,14 @@ test('atualização aplica as 18 presenças, separa não confirmados e preserva 
     assert.equal(plan.totals.confirmed_eligible, 14);
     assert.equal(plan.totals.confirmed_pending_classification, 1);
     assert.equal(before.find((row) => row.name === 'Heitor').souvenir.eligibility, 'unknown');
-    assert.match(plan.rule, /até 12 anos, inclusive/);
+    assert.match(plan.rule, /menos de 12 anos/);
     registerConfirmedGuests(db);
     registerPartyUpdate(db);
     assert.deepEqual(list(db), before);
     db.prepare("UPDATE responses SET status = 'no', note = 'Resposta posterior.' WHERE name = 'William'").run();
     registerPartyUpdate(db);
     assert.equal(list(db).find((row) => row.name === 'William').status, 'no');
-    assert.equal(db.prepare('SELECT count(*) AS n FROM organizer_party_plan WHERE id = ?').get(release).n, 1);
+    assert.equal(db.prepare('SELECT count(*) AS n FROM organizer_updates WHERE id = ?').get(release).n, 1);
   } finally { db.close(); }
 });
 test('aproveita sobrenomes, acompanhantes cadastrados e placeholders sem apagar recados nem duplicar crianças', () => {
@@ -101,12 +101,12 @@ test('classificação conserva a regra de 12 anos e persiste separadamente da co
   try {
     registerConfirmedGuests(db); registerPartyUpdate(db);
     const heitor=list(db).find((row)=>row.name==='Heitor');
-    assert.equal(updateSouvenir(db,list(db),{response_id:heitor.id,gender:'male',age_band:'up_to_12',is_child:true}).status,200);
+    assert.equal(updateSouvenir(db,list(db),{response_id:heitor.id,gender:'male',age_band:'under_12',is_child:true}).status,200);
     assert.equal(list(db).find((row)=>row.id===heitor.id).souvenir.eligibility,'yes');
     assert.equal(partyPlan(db,list(db)).totals.confirmed_pending_classification,0);
     registerPartyUpdate(db);
-    assert.equal(list(db).find((row)=>row.id===heitor.id).souvenir.age_band,'up_to_12');
-    updateSouvenir(db,list(db),{response_id:heitor.id,gender:'male',age_band:'over_12',is_child:true});
+    assert.equal(list(db).find((row)=>row.id===heitor.id).souvenir.age_band,'under_12');
+    updateSouvenir(db,list(db),{response_id:heitor.id,gender:'male',age_band:'from_12',is_child:true});
     assert.equal(list(db).find((row)=>row.id===heitor.id).souvenir.eligibility,'no');
     assert.equal(updateSouvenir(db,list(db),{response_id:heitor.id,gender:'male',age_band:'12',is_child:true}).status,400);
   } finally { db.close(); }
@@ -126,20 +126,25 @@ test('produção aplica migração antes do health, protege classificações e e
   const login=await fetch(url+'/api/admin/login',post({password:'senha-apenas-do-teste-2027'}));
   const headers={Cookie:login.headers.get('set-cookie').split(';')[0]};
   const result=await (await fetch(url+'/api/admin/responses',{headers})).json();
-  assert.equal(result.totals.yes,26);
-  assert.equal(result.totals.pending,2);
+  assert.equal(result.totals.yes,28);
+  assert.equal(result.totals.pending || 0,0);
+  assert.equal(result.responses.some((row) => row.id === 'family-organizer-pending-banu' || row.id === 'family-organizer-pending-vinicius'),false);
+  assert.equal(result.responses.find((row) => row.name === 'Maicon Rodrigues').status,'yes');
+  assert.equal(result.responses.find((row) => row.name === 'Saboya').status,'yes');
+  assert.equal(result.responses.find((row) => row.name === 'Zilda').status,'yes');
   assert.equal(result.party.children.length,13);
   const heitor=result.responses.find((row)=>row.name==='Heitor');
-  const body={response_id:heitor.id,gender:'male',age_band:'up_to_12',is_child:true};
+  const body={response_id:heitor.id,gender:'male',age_band:'under_12',is_child:true};
   assert.equal((await fetch(url+'/api/admin/souvenir',post(body,{...headers,Origin:'https://outra.example'}))).status,403);
   assert.equal((await fetch(url+'/api/admin/souvenir',post(body,headers))).status,200);
   const updated=await (await fetch(url+'/api/admin/responses',{headers})).json();
-  assert.equal(updated.party.totals.confirmed_eligible,15);
+  assert.equal(updated.party.totals.confirmed_eligible,17);
   const exported=await fetch(url+'/api/admin/export.docx',{headers});
   const doc=Buffer.from(await exported.arrayBuffer()).toString('utf8');
-  assert.ok(doc.includes('até 12 anos, inclusive'));
+  assert.ok(doc.includes('menos de 12 anos'));
   assert.ok(doc.includes('Terceira criança da Jaqueline'));
-  assert.ok(doc.includes('Não confirmou: 2'));
+  assert.ok(doc.includes('Não confirmou: 0'));
+  for (const name of ['Saboya', 'Maicon Rodrigues', 'Ana', 'Zilda']) assert.ok(doc.includes(name));
 });
 
 test('painel executa o carregamento inicial e apresenta as classificações sem erro de JavaScript', async () => {
@@ -196,4 +201,112 @@ test('mantém nomes existentes de familiares quando o relato usa apelido ou omit
     assert.ok(plan.issues.some((issue)=>issue.includes('Vitória')));
     assert.equal(plan.children.length,13);
   } finally {db.close();}
+});
+
+test('corrige Banu para Manoela Gianini uma vez, preservando identidade, presença e recado', () => {
+  const db = database();
+  try {
+    registerConfirmedGuests(db); registerPartyUpdate(db);
+    const manoela = list(db).find((row) => row.name === 'Manoela Gianini');
+    assert.equal(manoela.id, 'family-organizer-pending-banu');
+    assert.equal(manoela.status, 'pending');
+    assert.match(manoela.note, /Ainda não confirmou/);
+    db.prepare('UPDATE responses SET name = ?, note = ? WHERE id = ?').run('Manoela Gianini atualizado', 'Recado posterior.', manoela.id);
+    registerPartyUpdate(db);
+    assert.equal(list(db).find((row) => row.id === manoela.id).name, 'Manoela Gianini atualizado');
+    assert.equal(list(db).find((row) => row.id === manoela.id).note, 'Recado posterior.');
+  } finally { db.close(); }
+});
+
+test('migra faixas antigas sem presumir que até 12 significa menos de 12 e sem reaplicar presenças', () => {
+  const db = database();
+  try {
+    registerConfirmedGuests(db); registerPartyUpdate(db);
+    db.prepare('DELETE FROM organizer_updates WHERE id = ?').run(release);
+    const heitor = list(db).find((row) => row.name === 'Heitor');
+    db.prepare("UPDATE souvenir_details SET age_band = 'up_to_12' WHERE person_key = ?").run(heitor.souvenir.person_key);
+    db.prepare("UPDATE souvenir_details SET age_band = 'over_12' WHERE person_key = 'family-gabriel'").run();
+    db.prepare("UPDATE responses SET status = 'no' WHERE name = 'William'").run();
+    registerPartyUpdate(db);
+    assert.equal(list(db).find((row) => row.id === heitor.id).souvenir.age_band, 'unknown');
+    assert.match(list(db).find((row) => row.id === heitor.id).souvenir.note, /incluía 12/);
+    assert.equal(list(db).find((row) => row.id === 'family-gabriel').souvenir.age_band, 'from_12');
+    assert.equal(list(db).find((row) => row.name === 'William').status, 'no');
+    const before = list(db);
+    registerPartyUpdate(db);
+    assert.deepEqual(list(db), before);
+  } finally { db.close(); }
+});
+
+test('conta menores de 12 com presença confirmada; separa idade pendente e crianças extras da mesma família', () => {
+  const db = database();
+  try {
+    add(db, 'angelita', 'Angelita');
+    registerConfirmedGuests(db); registerPartyUpdate(db);
+    const heitor = list(db).find((row) => row.name === 'Heitor');
+    updateSouvenir(db, list(db), { response_id: heitor.id, gender: 'male', age_band: 'from_12', is_child: true });
+    assert.equal(list(db).find((row) => row.id === heitor.id).souvenir.is_child, false);
+    assert.equal(list(db).find((row) => row.id === heitor.id).souvenir.eligibility, 'no');
+    let plan = partyPlan(db, list(db));
+    assert.equal(plan.totals.mentioned_from_12, 1);
+    assert.equal(plan.totals.confirmed_children, 1); // Bebê da Angelita.
+    updateSouvenir(db, list(db), { response_id: heitor.id, gender: 'male', age_band: 'under_12', is_child: false });
+    plan = partyPlan(db, list(db));
+    assert.equal(plan.totals.confirmed_children, 2);
+    assert.equal(plan.totals.children_pending_age, 11);
+    const owner = db.prepare("SELECT id, note FROM responses WHERE name = 'William'").get();
+    const override = db.prepare('SELECT companions FROM companion_overrides WHERE response_id = ?').get(owner.id);
+    db.prepare('UPDATE companion_overrides SET companions = ? WHERE response_id = ?')
+      .run(JSON.stringify([...JSON.parse(override.companions), 'Outra criança']), owner.id);
+    const extra = list(db).find((row) => row.name === 'Outra criança');
+    updateSouvenir(db, list(db), { response_id: extra.id, gender: 'unknown', age_band: 'under_12', is_child: true });
+    plan = partyPlan(db, list(db));
+    assert.equal(plan.totals.confirmed_children, 3);
+    assert.equal(plan.children.filter((row) => row.id === extra.id).length, 1);
+    assert.equal(plan.children.length, 14);
+    db.prepare("UPDATE responses SET status = 'maybe' WHERE id = ?").run(owner.id);
+    assert.equal(partyPlan(db, list(db)).totals.confirmed_children, 1);
+    assert.equal(updateSouvenir(db, list(db), { response_id: heitor.id, gender: 'male', age_band: 'up_to_12', is_child: true }).status, 400);
+  } finally { db.close(); }
+});
+
+test('sinaliza nomes repetidos, acentos e apelido corrigido sem unir homônimos nem excluir presenças', () => {
+  const people = [
+    { id: 'adult', name: 'Gabriel', status: 'yes' },
+    { id: 'family', name: 'Jaqueline', status: 'yes' },
+    { id: 'child', name: ' GABRIEL ', parent_id: 'family', status: 'yes' },
+    { id: 'a', name: 'Laís', status: 'yes' },
+    { id: 'b', name: 'Lais', status: 'maybe' },
+    { id: 'c', name: 'Manoela Gianini', status: 'pending' },
+    { id: 'd', name: 'Manu', status: 'yes' },
+  ];
+  const snapshot = structuredClone(people);
+  const duplicates = duplicateNames(people);
+  assert.equal(duplicates.length, 3);
+  assert.equal(duplicates[0].people[1].family, 'Jaqueline');
+  assert.deepEqual(people, snapshot);
+});
+
+test('Gabriel marido e Gabriel priminho são homônimos conferidos; mantém ambos e alerta um terceiro', () => {
+  const db = database();
+  try {
+    add(db, 'jaqueline', 'Jaqueline', 'yes', 'Vou com meus três filhos.');
+    registerConfirmedGuests(db); registerPartyUpdate(db);
+    const people = list(db);
+    const husband = people.find((row) => row.id === 'family-gabriel');
+    const cousin = people.find((row) => row.parent_id === 'jaqueline' && row.name === 'Gabriel');
+    assert.ok(husband);
+    assert.ok(cousin);
+    assert.equal(people.filter((row) => row.name === 'Gabriel').length, 2);
+    assert.match(husband.souvenir.note, /Marido da Tábata/);
+    assert.match(cousin.souvenir.note, /Priminho pequeno/);
+    assert.equal(cousin.souvenir.age_band, 'unknown');
+    const plan = partyPlan(db, people);
+    assert.equal(plan.duplicates.filter((row) => row.name === 'Gabriel').length, 0);
+    assert.equal(plan.children.filter((row) => row.name === 'Gabriel').length, 1);
+    assert.equal(plan.children.some((row) => row.id === husband.id), false);
+    assert.match(plan.children.find((row) => row.id === cousin.id).note, /Priminho pequeno/);
+    add(db, 'third-gabriel', 'Gabriel');
+    assert.equal(partyPlan(db, list(db)).duplicates.find((row) => row.name === 'Gabriel').people.length, 3);
+  } finally { db.close(); }
 });
