@@ -1,7 +1,7 @@
 const norm = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLocaleLowerCase('pt-BR').trim().replace(/\s+/gu, ' ');
-export const coupleCorrectionId = 'wellington-thais-catia-marcio-2026-12-01-v2';
+export const coupleCorrectionId = 'wellington-thais-catia-marcio-2026-12-01-v3';
 const groups = [
-  { name: 'Wellington', owner: (name) => /^welling?ton(?:\s|$)/u.test(norm(name)), partner: 'Thaís',
+  { name: 'Wellington', owner: (name) => /^wel{1,2}ing?ton(?:\s|$)/u.test(norm(name)), partner: 'Thaís',
     partnerMatch: (name) => /^thais(?:\s|$)/u.test(norm(name)), placeholder: (name) => /^namorad[oa] d[oa] wellington(?:\s|$)/u.test(norm(name)) },
   { name: 'Cátia Queiroz', owner: (name) => /^(?:katia|catia) queiroz(?:\s|,|$)/u.test(norm(name)), partner: 'Márcio Queiroz',
     partnerMatch: (name) => /^marcio queiroz(?:\s|$)/u.test(norm(name)), placeholder: () => false },

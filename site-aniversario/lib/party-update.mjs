@@ -7,7 +7,7 @@ import { attendanceCorrectionId } from './attendance-correction.mjs';
 import { documentReconciliationId } from './document-reconciliation.mjs';
 
 const originalUpdate = 'party-guests-2026-11-18-v1';
-export const release = 'party-guests-2026-12-01-v5';
+export const release = 'party-guests-2026-12-01-v6';
 export const souvenirRule = 'Criança é quem tem menos de 12 anos: a partir de 12 anos não entra na contagem de crianças. Mulheres e meninas de qualquer idade e meninos menores de 12 anos recebem lembrancinha. Homens e meninos a partir de 12 anos não recebem. Idades consideradas em 30/01/2027.';
 const norm = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLocaleLowerCase('pt-BR').trim().replace(/\s+/gu, ' ');
 const person = (name, gender, kind = 'adult', extra = {}) => ({ name, gender, kind, ...extra });
