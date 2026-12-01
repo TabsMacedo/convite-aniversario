@@ -1,7 +1,7 @@
 const norm = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLocaleLowerCase('pt-BR').trim().replace(/\s+/gu, ' ');
-export const coupleCorrectionId = 'wellington-thais-catia-marcio-2026-11-30-v1';
+export const coupleCorrectionId = 'wellington-thais-catia-marcio-2026-12-01-v2';
 const groups = [
-  { name: 'Wellington', owner: (name) => /^wellington(?:\s|$)/u.test(norm(name)), partner: 'Thaís',
+  { name: 'Wellington', owner: (name) => /^welling?ton(?:\s|$)/u.test(norm(name)), partner: 'Thaís',
     partnerMatch: (name) => /^thais(?:\s|$)/u.test(norm(name)), placeholder: (name) => /^namorad[oa] d[oa] wellington(?:\s|$)/u.test(norm(name)) },
   { name: 'Cátia Queiroz', owner: (name) => /^(?:katia|catia) queiroz(?:\s|,|$)/u.test(norm(name)), partner: 'Márcio Queiroz',
     partnerMatch: (name) => /^marcio queiroz(?:\s|$)/u.test(norm(name)), placeholder: () => false },
@@ -55,7 +55,7 @@ export function registerCoupleCorrections(db) {
         db.prepare('DELETE FROM souvenir_details WHERE person_key = ? OR substr(person_key, 1, length(?)) = ?').run(row.id, prefix, prefix);
         db.prepare('DELETE FROM responses WHERE id = ?').run(row.id);
       }
-      const note = group.name === 'Wellington' ? owner.note.replace(/\btias\b/giu, 'Thaís') : owner.note;
+      const note = group.name === 'Wellington' ? owner.note.replace(/\b(?:tias|thias)\b/giu, 'Thaís') : owner.note;
       db.prepare('UPDATE responses SET name = ?, note = ?, updated_at = ? WHERE id = ?').run(group.name, note, now, owner.id);
       db.prepare('DELETE FROM organizer_companion_links WHERE parent_id = ? OR child_id = ?').run(owner.id, owner.id);
       if (partner) {

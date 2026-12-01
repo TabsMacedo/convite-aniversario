@@ -4,9 +4,10 @@ import { guestChangesId, aolibamaGroupId, registerJaquelineChildren } from './gu
 import { uniqueMariaRoberta } from './guest-identities.mjs';
 import { coupleCorrectionId, orderCorrectedCouples } from './couple-corrections.mjs';
 import { attendanceCorrectionId } from './attendance-correction.mjs';
+import { documentReconciliationId } from './document-reconciliation.mjs';
 
 const originalUpdate = 'party-guests-2026-11-18-v1';
-export const release = 'party-guests-2026-11-30-v4';
+export const release = 'party-guests-2026-12-01-v5';
 export const souvenirRule = 'Criança é quem tem menos de 12 anos: a partir de 12 anos não entra na contagem de crianças. Mulheres e meninas de qualquer idade e meninos menores de 12 anos recebem lembrancinha. Homens e meninos a partir de 12 anos não recebem. Idades consideradas em 30/01/2027.';
 const norm = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLocaleLowerCase('pt-BR').trim().replace(/\s+/gu, ' ');
 const person = (name, gender, kind = 'adult', extra = {}) => ({ name, gender, kind, ...extra });
@@ -20,7 +21,7 @@ const groups = [
   { key: 'leticia', name: 'Letícia', gender: 'female', confirmed: true, people: [person('Renan', 'male', 'partner')] },
   { key: 'maicon', name: 'Maicon', confirmed: true, people: [person('Ana', 'female', 'partner')] },
   { key: 'angelita', name: 'Angelita', gender: 'female', people: [person('Filha da Angelita (nome a confirmar)', 'female', 'child', { unnamed: true }), person('Bebê da Angelita (nome a confirmar)', 'unknown', 'child', { unnamed: true, age_band: 'under_12' })] },
-  { key: 'stephanie', name: 'Stephanie', gender: 'female', people: [person('Laís', 'female', 'child'), person('Manoel', 'male', 'child'), person('Enzo', 'male', 'child')] },
+  { key: 'stephanie', name: 'Stephanie', gender: 'female', people: [person('Laís', 'female', 'child'), person('Manoel', 'male', 'child', { aliases: ['Enteado 1 da Stefany'] }), person('Enzo', 'male', 'child', { aliases: ['Enteado 2 da Stefany'] })] },
   { key: 'jaqueline', name: 'Jaqueline', gender: 'female', people: [person('Guilherme', 'male', 'child'), person('Gabriel', 'male', 'child')] },
   { key: 'pamela', name: 'Pâmela', gender: 'female', people: [] },
 ];
@@ -231,8 +232,8 @@ export function duplicateNames(people) {
     const key = ['banu', 'manu', 'manuela gianini'].includes(normalized) ? 'manoela gianini' : normalized;
     names.set(key, [...(names.get(key) || []), row]);
   }
-  return [...names.values()].filter((rows) => rows.length > 1 && !(rows.length === 2 &&
-    rows.every((row) => row.confirmed_homonym === 'gabriel-husband-and-cousin'))).map((rows) => ({
+  return [...names.values()].filter((rows) => rows.length > 1 && !(rows.length === 2 && rows[0].confirmed_homonym &&
+    rows.every((row) => row.confirmed_homonym === rows[0].confirmed_homonym))).map((rows) => ({
     name: rows[0].name,
     people: rows.map((row) => ({ id: row.id, name: row.name, status: row.status,
       family: people.find((parent) => parent.id === row.parent_id)?.name || 'Registro individual' })),
@@ -249,12 +250,17 @@ export function classifyPeople(db, people) {
   const jaquelineId = saved && JSON.parse(saved.data).outcomes.find((row) => row.key === 'jaqueline')?.parent_id;
   const cousins = jaquelineId ? people.filter((row) => row.parent_id === jaquelineId && norm(row.name) === 'gabriel' && row.id !== 'family-gabriel') : [];
   const cousinId = cousins.length === 1 ? cousins[0].id : undefined;
+  const pamelaId = saved && JSON.parse(saved.data).outcomes.find((row) => row.key === 'pamela')?.parent_id;
+  const guilhermes = people.filter((row) => norm(row.name) === 'guilherme' && row.parent_id && [jaquelineId, pamelaId].includes(row.parent_id));
+  const distinctGuilhermes = guilhermes.length === 2 && new Set(guilhermes.map((row) => row.parent_id)).size === 2 &&
+    db.prepare('SELECT id FROM organizer_party_plan WHERE id = ?').get(documentReconciliationId);
   return orderCorrectedCouples(uniqueMariaRoberta(people.map((row) => {
     const detail = details.get(rowKey(row));
     const identity = row.id === 'family-gabriel' ? 'Marido da Tábata; pessoa diferente do Gabriel, priminho pequeno.'
       : row.id === cousinId ? 'Priminho pequeno da Tábata; pessoa diferente do Gabriel, marido da Tábata.' : '';
     const confirmedHomonym = cousinId && people.some((person) => person.id === 'family-gabriel') &&
-      (row.id === 'family-gabriel' || row.id === cousinId) ? 'gabriel-husband-and-cousin' : undefined;
+      (row.id === 'family-gabriel' || row.id === cousinId) ? 'gabriel-husband-and-cousin' :
+      distinctGuilhermes && guilhermes.some((person) => person.id === row.id) ? 'guilherme-jaqueline-and-pamela' : undefined;
     let eligibility = 'unknown';
     if (detail?.gender === 'female' || detail?.age_band === 'under_12') eligibility = 'yes';
     else if (detail?.gender === 'male' && detail?.age_band === 'from_12') eligibility = 'no';
@@ -287,14 +293,17 @@ export function partyPlan(db, people) {
   }
   const confirmed = people.filter((row) => row.status === 'yes');
   const duplicates = duplicateNames(people);
-  const guestIssues = [guestChangesId, aolibamaGroupId, coupleCorrectionId, attendanceCorrectionId].flatMap((id) => {
+  const guestIssues = [guestChangesId, aolibamaGroupId, coupleCorrectionId, attendanceCorrectionId, documentReconciliationId].flatMap((id) => {
     const saved = db.prepare('SELECT data FROM organizer_party_plan WHERE id = ?').get(id);
     return saved ? JSON.parse(saved.data).issues : [];
   });
-  const previousIssues = state.issues.filter((issue) => issue !== 'Há mais de um registro para Maria Roberta; conferir o grupo antes de alterar.');
+  const review = db.prepare('SELECT data FROM organizer_party_plan WHERE id = ?').get(documentReconciliationId);
+  const reconciled = review && JSON.parse(review.data).issues.length === 0;
+  const previousIssues = state.issues.filter((issue) => issue !== 'Há mais de um registro para Maria Roberta; conferir o grupo antes de alterar.' &&
+    !(reconciled && /Identificar (?:Filha da Angelita|Bebê da Angelita|Terceira criança da Jaqueline)|Localizar o registro de Stephanie|Guilherme já aparece em outro grupo/u.test(issue)));
   const issues = [...previousIssues, ...guestIssues, ...duplicates.map((group) => 'Nome repetido para conferir: ' + group.name + ' (' + group.people.map((row) => row.family).join('; ') + '). Confirmar se é a mesma pessoa antes de unir registros.')];
   return { rule: souvenirRule, children, duplicates, issues, totals: {
-    mentioned_children: children.length,
+    mentioned_children: children.filter((row) => row.age_band !== 'from_12').length,
     confirmed_children: confirmed.filter((row) => row.souvenir.age_band === 'under_12').length,
     children_pending_age: children.filter((row) => row.age_band === 'unknown').length,
     mentioned_from_12: children.filter((row) => row.age_band === 'from_12').length,
